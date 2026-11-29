@@ -1,10 +1,15 @@
 package com.booklify.config;
 
 import com.booklify.controller.AdminController;
+import com.booklify.controller.OrderController;
+import com.booklify.controller.PaymentController;
 import com.booklify.domain.Admin;
+import com.booklify.domain.Order;
 import com.booklify.domain.RegularUser;
 import com.booklify.repository.RegularUserRepository;
 import com.booklify.service.AdminService;
+import com.booklify.service.IPaymentService;
+import com.booklify.service.OrderService;
 import com.booklify.service.RegularUserService;
 import com.booklify.util.JwtUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,7 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // Security rules only: services are mocked, no database needed.
-@WebMvcTest(controllers = AdminController.class)
+@WebMvcTest(controllers = {AdminController.class, OrderController.class, PaymentController.class})
 @Import({SecurityConfig.class, JwtUtil.class})
 class SecurityRulesTest {
 
@@ -48,6 +54,12 @@ class SecurityRulesTest {
     @MockitoBean
     RegularUserRepository regularUserRepository;
 
+    @MockitoBean
+    OrderService orderService;
+
+    @MockitoBean
+    IPaymentService paymentService;
+
     String adminToken;
     String userAToken;
 
@@ -61,6 +73,9 @@ class SecurityRulesTest {
         when(adminService.findByEmail("admin@test.com")).thenReturn(Optional.of(admin));
         when(regularUserService.findByEmail("a@test.com")).thenReturn(Optional.of(userA));
         when(adminService.viewAllRegularUsers()).thenReturn(List.of());
+        RegularUser userB = new RegularUser.RegularUserBuilder().setId(2L).setEmail("b@test.com").setFullName("B").build();
+        when(orderService.findById(5L)).thenReturn(new Order.OrderBuilder().setOrderId(5L).setRegularUser(userB).build());
+        when(orderService.findByRegularUserId(anyLong())).thenReturn(List.of());
 
         adminToken = "Bearer " + jwtUtil.generateToken("admin@test.com");
         userAToken = "Bearer " + jwtUtil.generateToken("a@test.com");
@@ -122,4 +137,68 @@ class SecurityRulesTest {
     }
 
     static final String NEW_ADMIN = "{\"fullName\":\"New\",\"email\":\"new@test.com\",\"password\":\"pw123456\"}";
+
+    // --- orders / payments (#20) ---
+
+    @Test
+    void orders_noToken_401() throws Exception {
+        mockMvc.perform(get("/api/orders/getByUserId/1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/orders/create").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"regularUser\":{\"id\":1}}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void orders_userReadsOwn_200() throws Exception {
+        mockMvc.perform(get("/api/orders/getByUserId/1").header("Authorization", userAToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void orders_userAReadsUserB_403() throws Exception {
+        mockMvc.perform(get("/api/orders/getByUserId/2").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/orders/getById/5").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void orders_adminReadsAnyUser_200() throws Exception {
+        mockMvc.perform(get("/api/orders/getByUserId/2").header("Authorization", adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/orders/getById/5").header("Authorization", adminToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void orders_userACreatesForUserB_403() throws Exception {
+        mockMvc.perform(post("/api/orders/create").header("Authorization", userAToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"regularUser\":{\"id\":2}}"))
+                .andExpect(status().isForbidden());
+        verify(orderService, never()).save(any());
+    }
+
+    @Test
+    void orders_getAll_adminOnly() throws Exception {
+        mockMvc.perform(get("/api/orders/getAll").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/orders/getAll").header("Authorization", adminToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void payments_userAReadsUserB_403() throws Exception {
+        mockMvc.perform(get("/api/payments/getByUser/2").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void payments_refundAndListing_adminOnly() throws Exception {
+        mockMvc.perform(post("/api/payments/7/refund?amount=10").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/payments/getAll").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        verify(paymentService, never()).processRefund(anyLong(), org.mockito.ArgumentMatchers.anyDouble());
+        mockMvc.perform(post("/api/payments/7/refund?amount=10").header("Authorization", adminToken))
+                .andExpect(status().isOk());
+    }
 }

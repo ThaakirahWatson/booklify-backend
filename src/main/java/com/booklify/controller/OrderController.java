@@ -2,6 +2,7 @@ package com.booklify.controller;
 
 import com.booklify.domain.Order;
 import com.booklify.service.OrderService;
+import com.booklify.util.AuthUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +22,10 @@ public class OrderController {
         if (order == null ) {
             return ResponseEntity.badRequest().build();
         }
+        // The user in the body must be the caller (admins may create for anyone)
+        if (!AuthUtil.canAccess(order.getRegularUser())) {
+            return ResponseEntity.status(403).build();
+        }
 
         // Save the order using the service
         Order savedOrder = orderService.save(order);
@@ -34,6 +39,14 @@ public class OrderController {
         // Validate the order object
         if (order == null || orderId == null) {
             return ResponseEntity.badRequest().build();
+        }
+        Order existing = findOrder(orderId);
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
+        }
+        // Caller must own the order and may not reassign it to someone else
+        if (!AuthUtil.canAccess(existing.getRegularUser()) || !AuthUtil.canAccess(order.getRegularUser())) {
+            return ResponseEntity.status(403).build();
         }
         // Use builder to set the orderId since setOrderId does not exist
         Order updatedOrder = new Order.OrderBuilder()
@@ -53,6 +66,13 @@ public class OrderController {
         // Validate the orderId
         if (orderId == null) {
             return ResponseEntity.badRequest().build();
+        }
+        Order existing = findOrder(orderId);
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(existing.getRegularUser())) {
+            return ResponseEntity.status(403).build();
         }
 
         // Delete the order using the service
@@ -74,10 +94,13 @@ public class OrderController {
         }
 
         // Find the order by ID using the service
-        Order order = orderService.findById(orderId);
+        Order order = findOrder(orderId);
 
         if (order == null) {
             return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(order.getRegularUser())) {
+            return ResponseEntity.status(403).build();
         }
 
         // Return the found order with a 200 OK status
@@ -98,6 +121,9 @@ public class OrderController {
         // Validate the userId
         if (userId == null) {
             return ResponseEntity.badRequest().build();
+        }
+        if (!AuthUtil.canAccess(userId)) {
+            return ResponseEntity.status(403).build();
         }
 
         // Retrieve orders by user ID using the service
@@ -127,5 +153,14 @@ public class OrderController {
         }
         // Return the list of orders with a 200 OK status
         return ResponseEntity.ok(orders);
+    }
+
+    // null when the order does not exist (the service throws instead)
+    private Order findOrder(Long orderId) {
+        try {
+            return orderService.findById(orderId);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }

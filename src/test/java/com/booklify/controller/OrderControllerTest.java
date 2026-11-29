@@ -4,12 +4,18 @@ import com.booklify.domain.Order;
 import com.booklify.domain.RegularUser;
 import com.booklify.factory.OrderFactory;
 import com.booklify.factory.RegularUserFactory;
+import com.booklify.domain.Admin;
+import com.booklify.repository.AdminRepository;
 import com.booklify.repository.RegularUserRepository;
+import com.booklify.util.JwtUtil;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 import java.time.LocalDateTime;
@@ -34,7 +40,23 @@ class OrderControllerTest {
     @Autowired
     private RegularUserRepository regularUserRepository;
 
+    @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
+    private JwtUtil jwtUtil;
+
     private String createdOrderDateStr;
+
+    // Orders now need a JWT: the owner's for their own orders, an admin's for bulk listings
+    private String userToken;
+    private String adminToken;
+
+    private <T> ResponseEntity<T> call(HttpMethod method, String url, Object body, String token, Class<T> type) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return testRestTemplate.exchange(url, method, new HttpEntity<>(body, headers), type);
+    }
 
     private String getBaseUrl() {
         return "http://localhost:" + port + "/api/orders";
@@ -47,10 +69,14 @@ class OrderControllerTest {
         String randomEmail = "testUser_" + UUID.randomUUID() + "@gmail.com";
         regularUser = RegularUserFactory.createRegularUser("Test User", randomEmail, "password123", LocalDateTime.now(), 4.5, "Test bio", LocalDateTime.now());
         regularUser = regularUserRepository.save(regularUser);
+        userToken = jwtUtil.generateToken(randomEmail);
+        String adminEmail = "testAdmin_" + UUID.randomUUID() + "@gmail.com";
+        adminRepository.save(new Admin.AdminBuilder().setFullName("Test Admin").setEmail(adminEmail).setPassword("x").build());
+        adminToken = jwtUtil.generateToken(adminEmail);
 
         order = (Order) OrderFactory.createOrder(LocalDateTime.now(), regularUser);
         String url = getBaseUrl() + "/create";
-        ResponseEntity<Order> response = testRestTemplate.postForEntity(url, order, Order.class);
+        ResponseEntity<Order> response = call(HttpMethod.POST, url, order, userToken, Order.class);
         assertEquals(201, response.getStatusCode().value(), "Response status should be 201");
         assertNotNull(response.getBody(), "Response body should not be null");
         order = response.getBody(); // Use the created order with generated ID for all tests
@@ -73,7 +99,7 @@ class OrderControllerTest {
                 .copy(order)
                 .setOrderDate(order.getOrderDate().plusDays(1))
                 .build();
-        ResponseEntity<Order> response = testRestTemplate.exchange(url, org.springframework.http.HttpMethod.PUT, new org.springframework.http.HttpEntity<>(updatedOrder), Order.class);
+        ResponseEntity<Order> response = call(HttpMethod.PUT, url, updatedOrder, userToken, Order.class);
         assertEquals(200, response.getStatusCode().value(), "Response status should be 200");
         assertNotNull(response.getBody(), "Response body should not be null");
         assertEquals(order.getOrderId(), response.getBody().getOrderId(), "Order ID should match after update");
@@ -87,7 +113,7 @@ class OrderControllerTest {
     @org.junit.jupiter.api.Order(3)
     void findByOrderById() {
         String url = getBaseUrl() + "/getById/" + order.getOrderId();
-        ResponseEntity<Order> response = testRestTemplate.getForEntity(url, Order.class);
+        ResponseEntity<Order> response = call(HttpMethod.GET, url, null, userToken, Order.class);
         assertEquals(200, response.getStatusCode().value(), "Response status should be 200");
         assertNotNull(response.getBody(), "Order should be found by ID");
         assertEquals(order.getOrderId(), response.getBody().getOrderId(), "Order ID should match");
@@ -97,7 +123,7 @@ class OrderControllerTest {
     @org.junit.jupiter.api.Order(4)
     void getAll() {
         String url = getBaseUrl() + "/getAll";
-        ResponseEntity<Order[]> response = testRestTemplate.getForEntity(url, Order[].class);
+        ResponseEntity<Order[]> response = call(HttpMethod.GET, url, null, adminToken, Order[].class);
         assertEquals(200, response.getStatusCode().value(), "Response status should be 200");
         assertNotNull(response.getBody(), "Response body should not be null");
         assertTrue(response.getBody().length > 0, "There should be at least one order");
@@ -107,7 +133,7 @@ class OrderControllerTest {
     @org.junit.jupiter.api.Order(5)
     void getOrdersByUserId() {
         String url = getBaseUrl() + "/getByUserId/" + regularUser.getId();
-        ResponseEntity<Order[]> response = testRestTemplate.getForEntity(url, Order[].class);
+        ResponseEntity<Order[]> response = call(HttpMethod.GET, url, null, userToken, Order[].class);
         assertEquals(200, response.getStatusCode().value(), "Response status should be 200");
         assertNotNull(response.getBody(), "Response body should not be null");
         assertTrue(response.getBody().length > 0, "User should have at least one order");
@@ -118,7 +144,7 @@ class OrderControllerTest {
     void getOrdersByOrderDate() {
         String url = getBaseUrl() + "/getByOrderDate/" + createdOrderDateStr;
         System.out.println("Querying for orderDate: " + createdOrderDateStr);
-        ResponseEntity<Order[]> response = testRestTemplate.getForEntity(url, Order[].class);
+        ResponseEntity<Order[]> response = call(HttpMethod.GET, url, null, adminToken, Order[].class);
         assertEquals(200, response.getStatusCode().value(), "Response status should be 200");
         assertNotNull(response.getBody(), "Response body should not be null");
         System.out.println("Orders returned: " + response.getBody().length);
@@ -133,10 +159,10 @@ class OrderControllerTest {
     @org.junit.jupiter.api.Order(7)
     void deleteOrder() {
         String url = getBaseUrl() + "/delete/" + order.getOrderId();
-        ResponseEntity<Void> deleteResponse = testRestTemplate.exchange(url, org.springframework.http.HttpMethod.DELETE, null, Void.class);
+        ResponseEntity<Void> deleteResponse = call(HttpMethod.DELETE, url, null, userToken, Void.class);
         assertEquals(204, deleteResponse.getStatusCode().value(), "Delete should return 204 No Content");
         // Try to fetch the deleted order
-        ResponseEntity<Order> response = testRestTemplate.getForEntity(getBaseUrl() + "/getById/" + order.getOrderId(), Order.class);
+        ResponseEntity<Order> response = call(HttpMethod.GET, getBaseUrl() + "/getById/" + order.getOrderId(), null, userToken, Order.class);
         assertEquals(404, response.getStatusCode().value(), "Order should not be found after deletion");
     }
 

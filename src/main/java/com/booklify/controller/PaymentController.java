@@ -3,6 +3,7 @@ package com.booklify.controller;
 import com.booklify.domain.Payment;
 import com.booklify.domain.enums.PaymentStatus;
 import com.booklify.service.IPaymentService;
+import com.booklify.util.AuthUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,10 @@ public class PaymentController {
     public ResponseEntity<Payment> createPayment(@RequestBody Payment payment) {
         if (payment == null) {
             return ResponseEntity.badRequest().build();
+        }
+        // The user in the body must be the caller (admins may pay for anyone)
+        if (!AuthUtil.canAccess(payment.getUser())) {
+            return ResponseEntity.status(403).build();
         }
         Payment savedPayment = paymentService.save(payment);
         return ResponseEntity.status(201).body(savedPayment);
@@ -71,9 +76,17 @@ public class PaymentController {
             return ResponseEntity.badRequest().build();
         }
 
-        Payment payment = paymentService.findById(paymentId);
+        Payment payment;
+        try {
+            payment = paymentService.findById(paymentId);
+        } catch (RuntimeException e) {
+            payment = null; // the service throws when not found
+        }
         if (payment == null) {
             return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(payment.getUser())) {
+            return ResponseEntity.status(403).build();
         }
 
         return ResponseEntity.ok(payment);
@@ -89,6 +102,9 @@ public class PaymentController {
     public ResponseEntity<List<Payment>> getPaymentsByUser(@PathVariable Long userId) {
         if (userId == null) {
             return ResponseEntity.badRequest().build();
+        }
+        if (!AuthUtil.canAccess(userId)) {
+            return ResponseEntity.status(403).build();
         }
 
         List<Payment> payments = paymentService.findByUser(userId);

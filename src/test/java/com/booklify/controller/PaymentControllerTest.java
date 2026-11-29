@@ -5,7 +5,11 @@ import com.booklify.domain.User;
 import com.booklify.domain.Order;
 import com.booklify.domain.enums.PaymentStatus;
 import com.booklify.service.IPaymentService;
+import com.booklify.domain.Admin;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +30,14 @@ class PaymentControllerTest {
         paymentService = mock(IPaymentService.class);
         paymentService = mock(IPaymentService.class);
         paymentController = new PaymentController(paymentService);
+        // Controller now checks ownership; run these as an admin, who may access any payment
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(new Admin(), null, List.of()));
+    }
 
+    @AfterEach
+    void clearAuth() {
+        SecurityContextHolder.clearContext();
     }
 
      private Payment createDummyPayment() {
