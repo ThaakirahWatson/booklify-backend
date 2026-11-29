@@ -12,15 +12,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // Security rules only: services are mocked, no database needed.
@@ -83,4 +88,38 @@ class SecurityRulesTest {
         mockMvc.perform(get("/api/admins/users/all").header("Authorization", adminToken))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void adminLogin_staysPublic() throws Exception {
+        when(adminService.login("admin@test.com", "pw"))
+                .thenReturn(new Admin.AdminBuilder().setEmail("admin@test.com").build());
+        mockMvc.perform(post("/api/admins/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@test.com\",\"password\":\"pw\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCreate_noToken_401() throws Exception {
+        mockMvc.perform(post("/api/admins/create").contentType(MediaType.APPLICATION_JSON).content(NEW_ADMIN))
+                .andExpect(status().isUnauthorized());
+        verify(adminService, never()).save(any());
+    }
+
+    @Test
+    void adminCreate_regularUser_403() throws Exception {
+        mockMvc.perform(post("/api/admins/create").header("Authorization", userAToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(NEW_ADMIN))
+                .andExpect(status().isForbidden());
+        verify(adminService, never()).save(any());
+    }
+
+    @Test
+    void adminCreate_admin_200() throws Exception {
+        when(adminService.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        mockMvc.perform(post("/api/admins/create").header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(NEW_ADMIN))
+                .andExpect(status().isOk());
+    }
+
+    static final String NEW_ADMIN = "{\"fullName\":\"New\",\"email\":\"new@test.com\",\"password\":\"pw123456\"}";
 }
