@@ -1,9 +1,12 @@
 package com.booklify.controller;
 
 
+import com.booklify.domain.Order;
 import com.booklify.domain.OrderItem;
 import com.booklify.domain.enums.OrderStatus;
 import com.booklify.service.OrderItemService;
+import com.booklify.service.OrderService;
+import com.booklify.util.AuthUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,11 +18,22 @@ public class OrderItemController {
     @Autowired
     private OrderItemService orderItemService;
 
+    @Autowired
+    private OrderService orderService;
+
     @PostMapping("/create")
     public ResponseEntity<OrderItem> createOrderItem(@RequestBody OrderItem orderItem) {
         // Validate the orderItem object
         if (orderItem == null || orderItem.getOrder() == null || orderItem.getBook() == null || orderItem.getOrderStatus() == null) {
             return ResponseEntity.badRequest().build();
+        }
+        // Check the stored order's owner, not the one nested in the request body
+        Order order = findOrder(orderItem.getOrder().getOrderId());
+        if (order == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(order.getRegularUser())) {
+            return ResponseEntity.status(403).build();
         }
 
         // Save the orderItem using the service
@@ -51,6 +65,13 @@ public class OrderItemController {
         if (orderItemId == null) {
             return ResponseEntity.badRequest().build();
         }
+        OrderItem existing = findOrderItem(orderItemId);
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(existing.getOrder().getRegularUser())) {
+            return ResponseEntity.status(403).build();
+        }
 
         // Delete the orderItem using the service
         boolean isDeleted = orderItemService.deleteById(orderItemId);
@@ -70,9 +91,12 @@ public class OrderItemController {
             return ResponseEntity.badRequest().build();
         }
         // Find the orderItem by ID using the service
-        OrderItem orderItem = orderItemService.findById(orderItemId);
+        OrderItem orderItem = findOrderItem(orderItemId);
         if (orderItem == null) {
             return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(orderItem.getOrder().getRegularUser())) {
+            return ResponseEntity.status(403).build();
         }
         // Return the found orderItem with a 200 OK status
         return ResponseEntity.ok(orderItem);
@@ -108,6 +132,13 @@ public class OrderItemController {
         if (orderId == null) {
             return ResponseEntity.badRequest().build();
         }
+        Order order = findOrder(orderId);
+        if (order == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(order.getRegularUser())) {
+            return ResponseEntity.status(403).build();
+        }
         // Find orderItems by orderId using the service
         Iterable<OrderItem> orderItems = orderItemService.findByOrderId(orderId);
         if (orderItems == null) {
@@ -132,5 +163,21 @@ public class OrderItemController {
         return ResponseEntity.ok(orderItems);
     }
 
+    // null when not found (the services throw instead)
+    private Order findOrder(Long orderId) {
+        try {
+            return orderId == null ? null : orderService.findById(orderId);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private OrderItem findOrderItem(Long orderItemId) {
+        try {
+            return orderItemService.findById(orderItemId);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
 
 }

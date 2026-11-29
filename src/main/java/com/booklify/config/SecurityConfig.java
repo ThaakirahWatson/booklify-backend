@@ -37,8 +37,14 @@ public class SecurityConfig {
                         .requestMatchers("/api/regular-user/**").permitAll()
                         .requestMatchers("/api/admins/login").permitAll()
                         .requestMatchers("/api/admins/**").hasRole("ADMIN")
-                        .requestMatchers("/api/orderItems/**").permitAll()
-                        .requestMatchers("/api/orders/**").permitAll()
+                        // Bulk listings, status changes and refunds are admin-only; the rest of
+                        // orders/orderItems/payments needs a login and is ownership-checked in the controllers
+                        .requestMatchers("/api/orders/getAll", "/api/orders/getByOrderDate/**",
+                                "/api/orderItems/getAll", "/api/orderItems/getByOrderStatus/**",
+                                "/api/orderItems/getByBookId/**", "/api/orderItems/update/**",
+                                "/api/payments/getAll", "/api/payments/getByStatus/**",
+                                "/api/payments/update/**", "/api/payments/delete/**",
+                                "/api/payments/*/refund").hasRole("ADMIN")
                         .requestMatchers("/api/book/**").permitAll()
                         .requestMatchers("api/book/search/**").permitAll()
                         .anyRequest().authenticated()
