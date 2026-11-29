@@ -1,6 +1,8 @@
 package com.booklify.config;
 
 import com.booklify.controller.AdminController;
+import com.booklify.controller.BookController;
+import com.booklify.controller.RegularUserController;
 import com.booklify.controller.OrderController;
 import com.booklify.controller.PaymentController;
 import com.booklify.domain.Admin;
@@ -8,6 +10,7 @@ import com.booklify.domain.Order;
 import com.booklify.domain.RegularUser;
 import com.booklify.repository.RegularUserRepository;
 import com.booklify.service.AdminService;
+import com.booklify.service.BookService;
 import com.booklify.service.IPaymentService;
 import com.booklify.service.OrderService;
 import com.booklify.service.RegularUserService;
@@ -31,11 +34,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // Security rules only: services are mocked, no database needed.
-@WebMvcTest(controllers = {AdminController.class, OrderController.class, PaymentController.class})
+@WebMvcTest(controllers = {AdminController.class, OrderController.class, PaymentController.class,
+        RegularUserController.class, BookController.class})
 @Import({SecurityConfig.class, JwtUtil.class})
 class SecurityRulesTest {
 
@@ -60,6 +69,9 @@ class SecurityRulesTest {
     @MockitoBean
     IPaymentService paymentService;
 
+    @MockitoBean
+    BookService bookService;
+
     String adminToken;
     String userAToken;
 
@@ -76,6 +88,9 @@ class SecurityRulesTest {
         RegularUser userB = new RegularUser.RegularUserBuilder().setId(2L).setEmail("b@test.com").setFullName("B").build();
         when(orderService.findById(5L)).thenReturn(new Order.OrderBuilder().setOrderId(5L).setRegularUser(userB).build());
         when(orderService.findByRegularUserId(anyLong())).thenReturn(List.of());
+        RegularUser userAWithHash = new RegularUser.RegularUserBuilder().setId(1L).setEmail("a@test.com")
+                .setFullName("A").setPassword("$2a$10$secrethash").build();
+        when(orderService.findById(6L)).thenReturn(new Order.OrderBuilder().setOrderId(6L).setRegularUser(userAWithHash).build());
 
         adminToken = "Bearer " + jwtUtil.generateToken("admin@test.com");
         userAToken = "Bearer " + jwtUtil.generateToken("a@test.com");
@@ -200,5 +215,66 @@ class SecurityRulesTest {
         verify(paymentService, never()).processRefund(anyLong(), org.mockito.ArgumentMatchers.anyDouble());
         mockMvc.perform(post("/api/payments/7/refund?amount=10").header("Authorization", adminToken))
                 .andExpect(status().isOk());
+    }
+
+    // --- permitAll scope, password exposure, CORS ---
+
+    @Test
+    void regularUser_updateOrDeleteSomeoneElse_403() throws Exception {
+        mockMvc.perform(put("/api/regular-user/update/2").header("Authorization", userAToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"X\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/regular-user/delete/2").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/regular-user/delete/2")).andExpect(status().isUnauthorized());
+        verify(regularUserService, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void regularUser_deleteSelf_204() throws Exception {
+        mockMvc.perform(delete("/api/regular-user/delete/1").header("Authorization", userAToken))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void regularUser_listAll_adminOnly() throws Exception {
+        mockMvc.perform(get("/api/regular-user/getAll").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/regular-user/getAll").header("Authorization", adminToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void regularUser_loginAndCreate_stayPublic() throws Exception {
+        when(regularUserService.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        mockMvc.perform(post("/api/regular-user/create").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"N\",\"email\":\"n@test.com\",\"password\":\"pw123456\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void books_readPublic_writeNeedsLogin() throws Exception {
+        when(bookService.getAll()).thenReturn(List.of());
+        mockMvc.perform(get("/api/book/getAll")).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/book/delete/1")).andExpect(status().isUnauthorized());
+        verify(bookService, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void orderJson_doesNotContainPasswordHash() throws Exception {
+        mockMvc.perform(get("/api/orders/getById/6").header("Authorization", userAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.regularUser.email").value("a@test.com"))
+                .andExpect(jsonPath("$.regularUser.password").doesNotExist());
+    }
+
+    @Test
+    void corsPreflight_allowsAuthorizationHeader() throws Exception {
+        mockMvc.perform(options("/api/orders/getByUserId/1")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "Authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
     }
 }

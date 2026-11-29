@@ -1,5 +1,6 @@
 package com.booklify.domain;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 
@@ -18,6 +19,7 @@ public class User {
     @Column(nullable = false, unique = true)
     protected String email;
     @Column(nullable = false)
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) // entities are returned as JSON (orders, payments, reviews): never emit the hash
     protected String password;
 
     @CreationTimestamp // Automatically sets the date when the user is created
@@ -82,7 +84,6 @@ public class User {
                 "id=" + id +
                 ", fullName='" + fullName + '\'' +
                 ", email='" + email + '\'' +
-                ", password='" + password + '\'' +
                 ", dateJoined=" + dateJoined +
                 '}';
     }

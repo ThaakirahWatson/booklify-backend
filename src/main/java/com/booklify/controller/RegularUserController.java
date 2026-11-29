@@ -4,6 +4,7 @@ package com.booklify.controller;
 import com.booklify.domain.RegularUser;
 import com.booklify.dto.RegularUserDto;
 import com.booklify.service.RegularUserService;
+import com.booklify.util.AuthUtil;
 import com.booklify.util.JwtUtil;
 import com.booklify.util.RegularUserMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,6 +88,9 @@ public class RegularUserController {
 
     @PutMapping("/update/{id}")
     public ResponseEntity<RegularUserDto> updateUser(@PathVariable Long id, @RequestBody RegularUserDto dto) {
+        if (!AuthUtil.canAccess(id)) {
+            return ResponseEntity.status(403).build();
+        }
         dto.setId(id);
         RegularUser updated = regularUserService.update(RegularUserMapper.toEntity(dto));
         if (updated == null) return ResponseEntity.notFound().build();
@@ -95,6 +99,9 @@ public class RegularUserController {
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        if (!AuthUtil.canAccess(id)) {
+            return ResponseEntity.status(403).build();
+        }
         regularUserService.deleteById(id);
         return ResponseEntity.noContent().build();
     }

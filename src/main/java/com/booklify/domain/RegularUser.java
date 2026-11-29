@@ -64,7 +64,6 @@ public class RegularUser extends User{
                 ", id=" + id +
                 ", fullName='" + fullName + '\'' +
                 ", email='" + email + '\'' +
-                ", password='" + password + '\'' +
                 ", dateJoined=" + dateJoined +
                 "sellerRating=" + sellerRating +
                 ", bio='" + bio + '\'' +
