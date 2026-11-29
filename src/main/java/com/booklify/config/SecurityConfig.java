@@ -35,7 +35,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/regular-user/login").permitAll()
                         .requestMatchers("/api/regular-user/create").permitAll()
                         .requestMatchers("/api/regular-user/**").permitAll()
-                        .requestMatchers("/api/admins/create").permitAll()
                         .requestMatchers("/api/admins/login").permitAll()
                         .requestMatchers("/api/admins/**").hasRole("ADMIN")
                         .requestMatchers("/api/orderItems/**").permitAll()
