@@ -3,7 +3,7 @@ package com.booklify.controller;
 
 import com.booklify.domain.Book;
 import com.booklify.domain.Review;
-import com.booklify.domain.User;
+import com.booklify.domain.RegularUser;
 import com.booklify.factory.ReviewFactory;
 import com.booklify.service.ReviewService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,7 +40,7 @@ class ReviewControllerTest {
     private ObjectMapper objectMapper;
 
     private Review review;
-    private User user;
+    private RegularUser user;
     private Book book;
 
     @BeforeEach
@@ -64,7 +64,7 @@ class ReviewControllerTest {
 //                .build();
 
         review = ReviewFactory.createReview(5, "Amazing read!", LocalDate.now(), user, book);
-        review = reviewService.create(review);
+        review = reviewService.save(review);
     }
 
     @Test

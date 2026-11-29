@@ -3,7 +3,7 @@ package com.booklify.service;
 
 import com.booklify.domain.Book;
 import com.booklify.domain.Review;
-import com.booklify.domain.User;
+import com.booklify.domain.RegularUser;
 import com.booklify.factory.ReviewFactory;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +22,7 @@ public class ReviewServiceTest {
     private ReviewService reviewService;
 
     private Review review;
-    private User user;
+    private RegularUser user;
     private Book book;
 
     @BeforeEach
@@ -51,7 +51,7 @@ public class ReviewServiceTest {
     @Test
     @Order(1)
     void create() {
-        Review created = reviewService.create(review);
+        Review created = reviewService.save(review);
         assertNotNull(created);
         assertEquals(5, created.getReviewRating());
         assertEquals("Great book!", created.getReviewComment());
@@ -62,8 +62,8 @@ public class ReviewServiceTest {
     @Test
     @Order(2)
     void read() {
-        Review created = reviewService.create(review);
-        Review found = reviewService.read(created.getReviewId()).orElse(null);
+        Review created = reviewService.save(review);
+        Review found = reviewService.findById(created.getReviewId());
         assertNotNull(found);
         assertEquals(created.getReviewId(), found.getReviewId());
     }
@@ -71,7 +71,7 @@ public class ReviewServiceTest {
     @Test
     @Order(3)
     void update() {
-        Review created = reviewService.create(review);
+        Review created = reviewService.save(review);
 
         Review updated = new Review.Builder()
                 .copy(created)
@@ -88,8 +88,8 @@ public class ReviewServiceTest {
     @Test
     @Order(4)
     void delete() {
-        Review created = reviewService.create(review);
-        boolean deleted = reviewService.delete(created.getReviewId());
+        Review created = reviewService.save(review);
+        boolean deleted = reviewService.deleteById(created.getReviewId());
         assertTrue(deleted);
     }
 

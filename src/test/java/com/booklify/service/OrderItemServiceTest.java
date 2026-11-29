@@ -50,9 +50,43 @@ class OrderItemServiceTest {
                 .setPrice(19.99)
                 .setCondition(BookCondition.EXCELLENT)
                 .setUploadedDate(LocalDateTime.now())
+                .build();
+        book = bookRepository.save(book);
+
+        // Use a random email to avoid unique constraint violation
+        regularUser = new RegularUser.RegularUserBuilder()
+                .setFullName("Test User")
+                .setEmail("testUser_" + UUID.randomUUID() + "@gmail.com")
+                .setPassword("password123")
+                .setDateJoined(LocalDateTime.now())
+                .build();
+        regularUser = regularUserRepository.save(regularUser);
         assertNotNull(regularUser.getId(), "Regular User ID should not be null after saving");
-        assertNotNull(regularUser.getId(), "Regular User ID should not be null after saving");
-        assertNotNull(regularUser.getId(), "Regular User ID should not be null after saving");
+
+        order = orderRepository.save(new Order.OrderBuilder()
+                .setRegularUser(regularUser)
+                .setOrderDate(LocalDateTime.now())
+                .build());
+
+        orderItem = orderItemService.save(new OrderItem.OrderItemBuilder()
+                .setQuantity(2)
+                .setTotalAmount(39.98)
+                .setOrderStatus(OrderStatus.PENDING)
+                .setBook(book)
+                .setOrder(order)
+                .build());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(1)
+    void save() {
+        OrderItem newOrderItem = new OrderItem.OrderItemBuilder()
+                .setQuantity(3)
+                .setTotalAmount(59.97)
+                .setOrderStatus(OrderStatus.PENDING)
+                .setBook(book)
+                .setOrder(order)
+                .build();
 
         OrderItem savedOrderItem = orderItemService.save(newOrderItem);
         assertNotNull(savedOrderItem.getOrderItemId(), "Saved Order Item ID should not be null");
