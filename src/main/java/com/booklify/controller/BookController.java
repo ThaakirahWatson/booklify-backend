@@ -45,6 +45,8 @@ public class BookController {
         if (imageFile != null && !imageFile.isEmpty()) {
             builder.setImage(imageFile.getBytes());
         }
+        return ResponseEntity.ok(BookDto.fromEntity(service.save(builder.build())));
+    }
 
 
     @GetMapping("/read/{id}")
@@ -75,6 +77,8 @@ public class BookController {
         if (imageFile != null && !imageFile.isEmpty()) {
             builder.setImage(imageFile.getBytes());
         }
+        return ResponseEntity.ok(BookDto.fromEntity(service.update(builder.build())));
+    }
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {

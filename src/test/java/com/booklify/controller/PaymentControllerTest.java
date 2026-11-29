@@ -35,7 +35,7 @@ class PaymentControllerTest {
                 .setUser(new User())
                 .setOrder(new Order())
                 .setPaymentMethod("Card")
-                .setAmountPaid(100.0)
+                .setAmountPaid(java.math.BigDecimal.valueOf(100.0))
                 .setPaymentStatus(PaymentStatus.COMPLETED)
                 .build();
     }

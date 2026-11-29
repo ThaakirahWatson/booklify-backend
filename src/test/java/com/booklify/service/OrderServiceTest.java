@@ -124,3 +124,9 @@ class OrderServiceTest {
     @Test
     @org.junit.jupiter.api.Order(5)
     void findByRegularUserId() {
+        Order savedOrder = orderService.save(order);
+        var orders = orderService.findByRegularUserId(regularUser.getId());
+        assertTrue(orders.stream().anyMatch(o -> o.getOrderId().equals(savedOrder.getOrderId())),
+                   "Orders for the user should contain the saved order");
+    }
+}
