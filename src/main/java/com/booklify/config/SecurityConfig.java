@@ -4,6 +4,7 @@ import com.booklify.config.JwtAuthFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
@@ -34,7 +35,8 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/regular-user/login").permitAll()
                         .requestMatchers("/api/regular-user/create").permitAll()
-                        .requestMatchers("/api/regular-user/**").permitAll()
+                        // Other regular-user endpoints need a login; update/delete are self-or-admin (controller)
+                        .requestMatchers("/api/regular-user/getAll", "/api/regular-user/getByFullName/**").hasRole("ADMIN")
                         .requestMatchers("/api/admins/login").permitAll()
                         .requestMatchers("/api/admins/**").hasRole("ADMIN")
                         // Bulk listings, status changes and refunds are admin-only; the rest of
@@ -45,8 +47,8 @@ public class SecurityConfig {
                                 "/api/payments/getAll", "/api/payments/getByStatus/**",
                                 "/api/payments/update/**", "/api/payments/delete/**",
                                 "/api/payments/*/refund").hasRole("ADMIN")
-                        .requestMatchers("/api/book/**").permitAll()
-                        .requestMatchers("api/book/search/**").permitAll()
+                        // Browsing books is public; create/update/delete need a login
+                        .requestMatchers(HttpMethod.GET, "/api/book/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
