@@ -4,22 +4,34 @@ package com.booklify.service;
 import com.booklify.domain.Book;
 import com.booklify.domain.Review;
 import com.booklify.domain.RegularUser;
+import com.booklify.domain.enums.BookCondition;
+import com.booklify.factory.BookFactory;
+import com.booklify.factory.RegularUserFactory;
 import com.booklify.factory.ReviewFactory;
+import com.booklify.repository.BookRepository;
+import com.booklify.repository.RegularUserRepository;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class ReviewServiceTest {
 
     @Autowired
     private ReviewService reviewService;
+
+    @Autowired
+    private RegularUserRepository regularUserRepository;
+
+    @Autowired
+    private BookRepository bookRepository;
 
     private Review review;
     private RegularUser user;
@@ -27,40 +39,34 @@ public class ReviewServiceTest {
 
     @BeforeEach
     void setUp() {
-//        user = new User.Builder()
-//                .setUserId(1L)
-//                .setUserName("testUser")
-//                .setUserEmail("test@example.com")
-//                .setUserPassword("password123")
-//                .setUserDateJoined(LocalDate.now())
-//                .build();
-//
-//        book = new Book.Builder()
-//                .setBookID(1L)
-//                .setTitle("JUnit Book")
-//                .setAuthor("Test Author")
-//                .setCondition("New")
-//                .setPrice(150.0)
-//                .setDescription("Book for testing purposes")
-//                .setUploadDate(LocalDate.now())
-//                .build();
-//
-//        review = ReviewFactory.createReview(5, "Great book!", LocalDate.now(), user, book);
+        // A review needs a persisted user and book (both NOT NULL foreign keys).
+        // Unique email per test so no test depends on rows left behind by another.
+        user = regularUserRepository.save(RegularUserFactory.createRegularUser(
+                "Review Tester", "review_" + UUID.randomUUID() + "@example.com", "password123",
+                LocalDateTime.now(), 4.0, "Test bio", LocalDateTime.now()));
+
+        book = bookRepository.save(BookFactory.createBook(
+                "9780061122415", "JUnit Book", "Test Author", "Test Publisher",
+                BookCondition.EXCELLENT, 150.0, "Book for testing purposes",
+                new byte[]{1, 2, 3}, user));
+
+        review = ReviewFactory.createReview(5, "Great book!", LocalDate.now(), user, book);
     }
 
     @Test
-    @Order(1)
     void create() {
         Review created = reviewService.save(review);
         assertNotNull(created);
+        assertNotNull(created.getReviewId());
         assertEquals(5, created.getReviewRating());
         assertEquals("Great book!", created.getReviewComment());
         assertNotNull(created.getUser());
         assertNotNull(created.getBook());
+        assertEquals(user.getId(), created.getUser().getId());
+        assertEquals(book.getBookID(), created.getBook().getBookID());
     }
 
     @Test
-    @Order(2)
     void read() {
         Review created = reviewService.save(review);
         Review found = reviewService.findById(created.getReviewId());
@@ -69,7 +75,6 @@ public class ReviewServiceTest {
     }
 
     @Test
-    @Order(3)
     void update() {
         Review created = reviewService.save(review);
 
@@ -81,23 +86,25 @@ public class ReviewServiceTest {
 
         Review result = reviewService.update(updated);
         assertNotNull(result);
+        assertEquals(created.getReviewId(), result.getReviewId());
         assertEquals(4, result.getReviewRating());
         assertEquals("Good but not the best", result.getReviewComment());
+        assertEquals("Good but not the best", reviewService.findById(created.getReviewId()).getReviewComment());
     }
 
     @Test
-    @Order(4)
     void delete() {
         Review created = reviewService.save(review);
         boolean deleted = reviewService.deleteById(created.getReviewId());
         assertTrue(deleted);
+        assertThrows(RuntimeException.class, () -> reviewService.findById(created.getReviewId()));
     }
 
     @Test
-    @Order(5)
     void getAll() {
+        Review created = reviewService.save(review);
         List<Review> reviews = reviewService.getAll();
         assertNotNull(reviews);
-        assertFalse(reviews.isEmpty());
+        assertTrue(reviews.stream().anyMatch(r -> r.getReviewId().equals(created.getReviewId())));
     }
 }
