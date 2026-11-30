@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import com.booklify.dto.BookDto;
 import com.booklify.repository.RegularUserRepository;
 import java.util.stream.Collectors;
@@ -94,7 +95,7 @@ public class BookController {
     }
 
     @DeleteMapping("/delete/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<?> delete(@PathVariable Long id) {
         Book existing = service.findById(id);
         if (existing == null) {
             return ResponseEntity.notFound().build();
@@ -102,8 +103,12 @@ public class BookController {
         if (!AuthUtil.canAccess(existing.getUser())) {
             return ResponseEntity.status(403).build();
         }
-        if (!service.deleteById(id)) {
-            return ResponseEntity.notFound().build(); // removed meanwhile
+        try {
+            if (!service.deleteById(id)) {
+                return ResponseEntity.notFound().build(); // removed meanwhile
+            }
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("message", e.getMessage()));
         }
         return ResponseEntity.noContent().build();
     }

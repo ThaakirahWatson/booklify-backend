@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import com.booklify.repository.RegularUserRepository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -139,8 +140,12 @@ public class AdminController {
     }
 
     @DeleteMapping("/deleteBook/{bookId}")
-    public ResponseEntity<Void> deleteBookListingById(@PathVariable Long bookId) {
-        adminService.deleteBookListingById(bookId);
+    public ResponseEntity<?> deleteBookListingById(@PathVariable Long bookId) {
+        try {
+            adminService.deleteBookListingById(bookId);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("message", e.getMessage()));
+        }
         return ResponseEntity.noContent().build();
     }
 
