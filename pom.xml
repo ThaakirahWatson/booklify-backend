@@ -47,6 +47,13 @@
             </exclusions>
         </dependency>
 
+        <!-- Tests run on in-memory H2 (src/test/resources/application.properties), never on MySQL -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>commons-validator</groupId>
             <artifactId>commons-validator</artifactId>
