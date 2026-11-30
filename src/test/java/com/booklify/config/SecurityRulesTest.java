@@ -100,6 +100,7 @@ class SecurityRulesTest {
         when(bookService.findById(9L)).thenReturn(new Book.Builder().setBookID(9L).setTitle("B's").setUser(userB).build());
         when(bookService.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(bookService.update(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(bookService.deleteById(anyLong())).thenReturn(true);
         when(regularUserRepository.findById(2L)).thenReturn(Optional.of(userB));
         when(paymentService.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
