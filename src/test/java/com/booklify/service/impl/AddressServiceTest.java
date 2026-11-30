@@ -6,82 +6,93 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AddressServiceTest {
 
     @Autowired
     private AddressService addressService;
     private Address address1;
+    private String postalCode;
 
     @BeforeEach
     void setUp() {
+        // Addresses are looked up by postal code, so every test gets its own unique one;
+        // otherwise rows left behind by another test would make the lookup ambiguous.
+        postalCode = "8001-" + UUID.randomUUID();
         address1 = new Address.Builder()
                 .setStreet("Buitenkant")
                 .setCity("Cape Town")
-                .setPostalCode("8001")
+                .setPostalCode(postalCode)
                 .setProvince("Western Cape")
+                .setCountry("South Africa")
                 .build();
     }
 
 
     @Test
-    @Order(1)
     void save() {
-        Address saved= addressService.save(address1);
+        Address saved = addressService.save(address1);
         assertNotNull(saved);
+        assertNotNull(saved.getUnitNumber());
+        assertEquals("Buitenkant", saved.getStreet());
+        assertEquals("South Africa", saved.getCountry());
+        assertEquals(postalCode, saved.getPostalCode());
         System.out.println("Saved: " + saved);
     }
 
     @Test
-    @Order(2)
     void findById() {
         addressService.save(address1);
-        Address found = addressService.findById("8001");
+        Address found = addressService.findById(postalCode);
         assertNotNull(found);
         assertEquals("Buitenkant", found.getStreet());
         System.out.println("Found: " + found);
     }
 
     @Test
-    @Order(3)
     void update() {
         Address saved = addressService.save(address1);
         Address updated = new Address.Builder().copy(saved)
-                .setStreet("Buitenkant")
+                .setStreet("Updated Street")
                 .build();
 
         Address result = addressService.update(updated);
         assertNotNull(result);
+        assertEquals(saved.getUnitNumber(), result.getUnitNumber());
         assertEquals("Updated Street", result.getStreet());
+        assertEquals("Updated Street", addressService.findById(postalCode).getStreet());
         System.out.println("Updated: " + result);
     }
 
     @Test
-    @Order(4)
     void deleteById() {
         Address saved = addressService.save(address1);
-        addressService.deleteById("2000");
 
-        Address deleted = addressService.findById("2000");
+        assertTrue(addressService.deleteById(saved.getPostalCode()));
+
+        Address deleted = addressService.findById(saved.getPostalCode());
         assertNull(deleted);
         System.out.println("Deleted address with postal code: " + saved.getPostalCode());
     }
 
     @Test
-    @Order(5)
+    void deleteById_whenPostalCodeUnknown_returnsFalse() {
+        assertFalse(addressService.deleteById("no-such-" + UUID.randomUUID()));
+    }
+
+    @Test
     void getAll() {
-        addressService.save(address1);
+        Address saved = addressService.save(address1);
         List<Address> all = addressService.getAll();
-        assertFalse(all.isEmpty());
+        assertTrue(all.stream().anyMatch(a -> a.getUnitNumber().equals(saved.getUnitNumber())));
         System.out.println("All addresses: " + all);
     }
 
     @Test
-    @Order(6)
     void deleteAll() {
         addressService.save(address1);
         addressService.deleteAll();
