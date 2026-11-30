@@ -277,4 +277,11 @@ class ReviewControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void readMissingReview_404() throws Exception {
+        mockMvc.perform(get("/reviews/read/{id}", Long.MAX_VALUE)
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isNotFound());
+    }
 }

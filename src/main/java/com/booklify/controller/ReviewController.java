@@ -41,7 +41,7 @@ public class ReviewController {
 
     @GetMapping("/read/{id}")
     public ResponseEntity<Review> read(@PathVariable Long id) {
-        Review review = reviewService.findById(id);
+        Review review = findReview(id);
         if (review != null) {
             return ResponseEntity.ok(review);
         }
