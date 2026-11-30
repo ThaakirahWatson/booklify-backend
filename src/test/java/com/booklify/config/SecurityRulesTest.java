@@ -6,6 +6,7 @@ import com.booklify.controller.RegularUserController;
 import com.booklify.controller.OrderController;
 import com.booklify.controller.PaymentController;
 import com.booklify.domain.Admin;
+import com.booklify.domain.Book;
 import com.booklify.domain.Order;
 import com.booklify.domain.RegularUser;
 import com.booklify.repository.RegularUserRepository;
@@ -22,6 +23,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -34,6 +36,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -91,6 +94,14 @@ class SecurityRulesTest {
         RegularUser userAWithHash = new RegularUser.RegularUserBuilder().setId(1L).setEmail("a@test.com")
                 .setFullName("A").setPassword("$2a$10$secrethash").build();
         when(orderService.findById(6L)).thenReturn(new Order.OrderBuilder().setOrderId(6L).setRegularUser(userAWithHash).build());
+
+        // book 8 belongs to user A, book 9 to user B
+        when(bookService.findById(8L)).thenReturn(new Book.Builder().setBookID(8L).setTitle("A's").setUser(userA).build());
+        when(bookService.findById(9L)).thenReturn(new Book.Builder().setBookID(9L).setTitle("B's").setUser(userB).build());
+        when(bookService.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(bookService.update(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(regularUserRepository.findById(2L)).thenReturn(Optional.of(userB));
+        when(paymentService.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         adminToken = "Bearer " + jwtUtil.generateToken("admin@test.com");
         userAToken = "Bearer " + jwtUtil.generateToken("a@test.com");
@@ -276,5 +287,89 @@ class SecurityRulesTest {
                         .header("Access-Control-Request-Headers", "Authorization"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+    }
+
+    // --- book ownership ---
+
+    static MockMultipartFile bookPart(String json) {
+        return new MockMultipartFile("bookRequest", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes());
+    }
+
+    @Test
+    void books_userACannotDeleteOrUpdateUserBsBook_403() throws Exception {
+        mockMvc.perform(delete("/api/book/delete/9").header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(multipart("/api/book/update").file(bookPart("{\"bookID\":9,\"title\":\"hijack\"}"))
+                        .header("Authorization", userAToken))
+                .andExpect(status().isForbidden());
+        verify(bookService, never()).deleteById(anyLong());
+        verify(bookService, never()).update(any());
+    }
+
+    @Test
+    void books_ownerDeletes_204_missing_404() throws Exception {
+        mockMvc.perform(delete("/api/book/delete/8").header("Authorization", userAToken))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/book/delete/77").header("Authorization", userAToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void books_adminDeletesAnyBook_204() throws Exception {
+        mockMvc.perform(delete("/api/book/delete/9").header("Authorization", adminToken))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void books_ownerUpdate_cannotChangeOwner() throws Exception {
+        mockMvc.perform(multipart("/api/book/update").file(bookPart("{\"bookID\":8,\"title\":\"new\",\"uploaderId\":2}"))
+                        .header("Authorization", userAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("new"))
+                .andExpect(jsonPath("$.uploaderId").value(1));
+    }
+
+    @Test
+    void books_createAsSomeoneElse_isForcedToCaller() throws Exception {
+        mockMvc.perform(multipart("/api/book/create").file(bookPart("{\"title\":\"mine\",\"uploaderId\":2}"))
+                        .header("Authorization", userAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.uploaderId").value(1));
+    }
+
+    @Test
+    void books_adminCreatesForUser_keepsUploaderId() throws Exception {
+        mockMvc.perform(multipart("/api/book/create").file(bookPart("{\"title\":\"x\",\"uploaderId\":2}"))
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.uploaderId").value(2));
+    }
+
+    // --- payment must reference the caller's own order ---
+
+    static String payment(long userId, long orderId) {
+        return "{\"user\":{\"id\":" + userId + "},\"order\":{\"orderId\":" + orderId + "},\"paymentMethod\":\"Card\"}";
+    }
+
+    @Test
+    void payments_createForSomeoneElsesOrder_403() throws Exception {
+        mockMvc.perform(post("/api/payments/create").header("Authorization", userAToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(payment(1, 5)))
+                .andExpect(status().isForbidden());
+        verify(paymentService, never()).save(any());
+    }
+
+    @Test
+    void payments_createForMissingOrder_404() throws Exception {
+        mockMvc.perform(post("/api/payments/create").header("Authorization", userAToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(payment(1, 999)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void payments_createForOwnOrder_201() throws Exception {
+        mockMvc.perform(post("/api/payments/create").header("Authorization", userAToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(payment(1, 6)))
+                .andExpect(status().isCreated());
     }
 }
