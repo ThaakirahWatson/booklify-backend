@@ -109,7 +109,10 @@ class BookControllerTest {
 
         // Fetch the persisted user (with ID) from backend
         String getByEmailUrl = "/api/regular-user/getByEmail/" + testEmail;
-        ResponseEntity<com.booklify.dto.RegularUserDto> getUserResponse = restTemplate.getForEntity(getByEmailUrl, com.booklify.dto.RegularUserDto.class);
+        // getByEmail now requires a login
+        HttpHeaders userHeaders = new HttpHeaders();
+        userHeaders.setBearerAuth(getJwtToken());
+        ResponseEntity<com.booklify.dto.RegularUserDto> getUserResponse = restTemplate.exchange(getByEmailUrl, HttpMethod.GET, new HttpEntity<>(userHeaders), com.booklify.dto.RegularUserDto.class);
         com.booklify.dto.RegularUserDto persistedUserDto = getUserResponse.getBody();
         if (persistedUserDto == null || persistedUserDto.getId() == null) {
             throw new IllegalStateException("Failed to fetch persisted user after creation");
