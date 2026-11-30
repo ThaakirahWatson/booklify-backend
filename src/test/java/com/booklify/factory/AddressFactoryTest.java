@@ -20,7 +20,9 @@ class AddressFactoryTest {
         );
 
         assertNotNull(address);
-        assertEquals("123", address.getUnitNumber());
+        // unitNumber is the auto-generated @Id (Long, IDENTITY): a new address must not carry one,
+        // otherwise save() would treat it as an existing row and merge instead of insert.
+        assertNull(address.getUnitNumber());
         assertEquals("Main Street", address.getStreet());
         assertEquals("Rosebank", address.getSuburb());
         assertEquals("Cape Town", address.getCity());
