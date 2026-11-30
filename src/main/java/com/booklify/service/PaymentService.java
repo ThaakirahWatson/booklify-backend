@@ -37,6 +37,7 @@ public class PaymentService implements IPaymentService {
 
     @Override
     public Payment update(Payment payment) {
+        validateUserAndOrder(payment);
         Payment existing = findById(payment.getPaymentId());
 
         Payment updatedPayment = new Payment.Builder()
@@ -96,12 +97,16 @@ public class PaymentService implements IPaymentService {
         return true;
     }
 
+    // A missing user/order or a null id gets the same "not found" error
+    // (the repositories throw IllegalArgumentException for a null id)
     private void validateUserAndOrder(Payment payment) {
-        if (!regularUserRepository.existsById(payment.getUser().getId())) {
-            throw new RuntimeException("User not found with id: " + payment.getUser().getId());
+        Long userId = payment.getUser() == null ? null : payment.getUser().getId();
+        if (userId == null || !regularUserRepository.existsById(userId)) {
+            throw new RuntimeException("User not found with id: " + userId);
         }
-        if (!orderRepository.existsById(payment.getOrder().getOrderId())) {
-            throw new RuntimeException("Order not found with id: " + payment.getOrder().getOrderId());
+        Long orderId = payment.getOrder() == null ? null : payment.getOrder().getOrderId();
+        if (orderId == null || !orderRepository.existsById(orderId)) {
+            throw new RuntimeException("Order not found with id: " + orderId);
         }
     }
 }

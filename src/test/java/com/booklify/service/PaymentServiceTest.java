@@ -81,6 +81,42 @@ class PaymentServiceTest {
         assertEquals("User not found with id: " + payment.getUser().getId(), exception.getMessage());
     }
 
+    // Like Spring Data, the mocked repositories reject a null id with IllegalArgumentException
+    private void rejectNullIds() {
+        when(regularUserRepository.existsById(null)).thenThrow(new IllegalArgumentException("The given id must not be null"));
+        when(orderRepository.existsById(null)).thenThrow(new IllegalArgumentException("The given id must not be null"));
+        when(regularUserRepository.existsById(1L)).thenReturn(true);
+        when(orderRepository.existsById(1L)).thenReturn(true);
+    }
+
+    @Test
+    void save_NullUserOrUserId_UserNotFound() {
+        rejectNullIds();
+        Payment noUserId = new Payment.Builder().copy(createDummyPayment()).setUser(new User()).build();
+        Payment noUser = new Payment.Builder().copy(createDummyPayment()).setUser(null).build();
+
+        assertEquals("User not found with id: null",
+                assertThrows(RuntimeException.class, () -> paymentService.save(noUserId)).getMessage());
+        assertEquals("User not found with id: null",
+                assertThrows(RuntimeException.class, () -> paymentService.save(noUser)).getMessage());
+        assertEquals("User not found with id: null",
+                assertThrows(RuntimeException.class, () -> paymentService.update(noUserId)).getMessage());
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void save_NullOrderOrOrderId_OrderNotFound() {
+        rejectNullIds();
+        Payment noOrderId = new Payment.Builder().copy(createDummyPayment()).setOrder(new Order()).build();
+        Payment noOrder = new Payment.Builder().copy(createDummyPayment()).setOrder(null).build();
+
+        assertEquals("Order not found with id: null",
+                assertThrows(RuntimeException.class, () -> paymentService.save(noOrderId)).getMessage());
+        assertEquals("Order not found with id: null",
+                assertThrows(RuntimeException.class, () -> paymentService.save(noOrder)).getMessage());
+        verify(paymentRepository, never()).save(any());
+    }
+
     @Test
     void save_InvalidOrder_ThrowsException() {
         Payment payment = createDummyPayment();
