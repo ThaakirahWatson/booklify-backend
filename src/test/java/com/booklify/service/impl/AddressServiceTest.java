@@ -100,4 +100,27 @@ class AddressServiceTest {
         assertTrue(all.isEmpty());
         System.out.println("All addresses deleted");
     }
+
+    @Test
+    void duplicatePostalCode_findAndDeleteDoNotFail() {
+        // Postal codes are not unique (several addresses in one area)
+        Address first = addressService.save(address1);
+        Address second = addressService.save(new Address.Builder()
+                .setStreet("Long Street")
+                .setCity("Cape Town")
+                .setPostalCode(postalCode)
+                .setProvince("Western Cape")
+                .setCountry("South Africa")
+                .build());
+
+        Address found = addressService.findById(postalCode);
+        assertNotNull(found);
+        assertEquals(postalCode, found.getPostalCode());
+
+        assertTrue(addressService.deleteById(postalCode));
+        assertTrue(addressService.deleteById(postalCode));
+        assertFalse(addressService.deleteById(postalCode));
+        assertNull(addressService.findById(postalCode));
+        assertNotEquals(first.getUnitNumber(), second.getUnitNumber());
+    }
 }

@@ -24,7 +24,7 @@ public class AddressService implements IAddressService {
 
     @Override
     public Address findById(String postalCode) {
-        Optional<Address>optional=addressRepository.findByPostalCode(postalCode);
+        Optional<Address>optional=addressRepository.findFirstByPostalCode(postalCode);
         return optional.orElse(null);
     }
 
@@ -35,7 +35,7 @@ public class AddressService implements IAddressService {
 
     @Override
     public boolean deleteById(String postalCode) {
-        Optional<Address> existing = addressRepository.findByPostalCode(postalCode);
+        Optional<Address> existing = addressRepository.findFirstByPostalCode(postalCode);
         if (existing.isPresent()) {
             addressRepository.delete(existing.get());
             return true;
