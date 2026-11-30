@@ -31,10 +31,11 @@ public class BookService implements IBookService {
 
     @Override
     public boolean deleteById(Long aLong) {
-        if (bookRepo.existsById(aLong)) {
-            bookRepo.deleteById(aLong);
+        if (!bookRepo.existsById(aLong)) {
+            return false;
         }
-        return false;
+        bookRepo.deleteById(aLong);
+        return true;
     }
 
     @Override

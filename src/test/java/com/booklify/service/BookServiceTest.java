@@ -141,7 +141,8 @@ class BookServiceTest {
     @Order(4)
     void deleteById() {
         Book saved = bookService.save(book2);
-        bookService.deleteById(saved.getBookID());
+        assertTrue(bookService.deleteById(saved.getBookID()), "deleting an existing book returns true");
+        assertFalse(bookService.deleteById(saved.getBookID()), "deleting it again returns false");
 
         Book deleted = bookService.findById(saved.getBookID());
         assertNull(deleted);

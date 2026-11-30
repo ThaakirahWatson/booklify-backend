@@ -102,7 +102,9 @@ public class BookController {
         if (!AuthUtil.canAccess(existing.getUser())) {
             return ResponseEntity.status(403).build();
         }
-        service.deleteById(id);
+        if (!service.deleteById(id)) {
+            return ResponseEntity.notFound().build(); // removed meanwhile
+        }
         return ResponseEntity.noContent().build();
     }
 
