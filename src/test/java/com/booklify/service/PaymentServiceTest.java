@@ -46,8 +46,11 @@ class PaymentServiceTest {
     }
 
     // Helper methods
+    // A persisted-looking user: the service validates by id, so the id must be set
     private User createDummyUser() {
-        return new User();
+        User user = new User();
+        user.setId(1L);
+        return user;
     }
 
     private Order createDummyOrder() {
