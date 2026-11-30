@@ -1,7 +1,9 @@
 package com.booklify.controller;
 
 import com.booklify.domain.Book;
+import com.booklify.domain.RegularUser;
 import com.booklify.service.BookService;
+import com.booklify.util.AuthUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -39,8 +41,13 @@ public class BookController {
                 .setPrice(bookDto.getPrice())
                 .setDescription(bookDto.getDescription())
                 .setUploadedDate(bookDto.getUploadedDate());
-        if (bookDto.getUploaderId() != null) {
-            regularUserRepository.findById(bookDto.getUploaderId()).ifPresent(builder::setUser);
+        if (AuthUtil.isAdmin()) {
+            if (bookDto.getUploaderId() != null) {
+                regularUserRepository.findById(bookDto.getUploaderId()).ifPresent(builder::setUser);
+            }
+        } else if (AuthUtil.currentUser() instanceof RegularUser caller) {
+            // Users always list as themselves; a different uploaderId in the body is ignored
+            builder.setUser(caller);
         }
         if (imageFile != null && !imageFile.isEmpty()) {
             builder.setImage(imageFile.getBytes());
@@ -71,9 +78,15 @@ public class BookController {
                 .setPrice(bookDto.getPrice())
                 .setDescription(bookDto.getDescription())
                 .setUploadedDate(bookDto.getUploadedDate());
-        if (bookDto.getUploaderId() != null) {
-            regularUserRepository.findById(bookDto.getUploaderId()).ifPresent(builder::setUser);
+        Book existing = bookDto.getBookID() == null ? null : service.findById(bookDto.getBookID());
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
         }
+        if (!AuthUtil.canAccess(existing.getUser())) {
+            return ResponseEntity.status(403).build();
+        }
+        // The owner never changes on update; uploaderId in the body is ignored
+        builder.setUser(existing.getUser());
         if (imageFile != null && !imageFile.isEmpty()) {
             builder.setImage(imageFile.getBytes());
         }
@@ -82,6 +95,13 @@ public class BookController {
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Book existing = service.findById(id);
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(existing.getUser())) {
+            return ResponseEntity.status(403).build();
+        }
         service.deleteById(id);
         return ResponseEntity.noContent().build();
     }

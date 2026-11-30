@@ -5,6 +5,7 @@ import com.booklify.domain.User;
 import com.booklify.domain.Order;
 import com.booklify.domain.enums.PaymentStatus;
 import com.booklify.service.IPaymentService;
+import com.booklify.service.OrderService;
 import com.booklify.domain.Admin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,12 +25,15 @@ class PaymentControllerTest {
 
     private IPaymentService paymentService;
     private PaymentController paymentController;
+    private OrderService orderService;
 
     @BeforeEach
     void setUp() {
         paymentService = mock(IPaymentService.class);
         paymentService = mock(IPaymentService.class);
-        paymentController = new PaymentController(paymentService);
+        orderService = mock(OrderService.class);
+        when(orderService.findById(1L)).thenReturn(new Order.OrderBuilder().setOrderId(1L).build());
+        paymentController = new PaymentController(paymentService, orderService);
         // Controller now checks ownership; run these as an admin, who may access any payment
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(new Admin(), null, List.of()));
@@ -44,7 +48,7 @@ class PaymentControllerTest {
         return new Payment.Builder()
                 .setPaymentId(1L)
                 .setUser(new User())
-                .setOrder(new Order())
+                .setOrder(new Order.OrderBuilder().setOrderId(1L).build())
                 .setPaymentMethod("Card")
                 .setAmountPaid(java.math.BigDecimal.valueOf(100.0))
                 .setPaymentStatus(PaymentStatus.COMPLETED)

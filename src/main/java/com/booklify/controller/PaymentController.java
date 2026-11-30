@@ -1,8 +1,10 @@
 package com.booklify.controller;
 
+import com.booklify.domain.Order;
 import com.booklify.domain.Payment;
 import com.booklify.domain.enums.PaymentStatus;
 import com.booklify.service.IPaymentService;
+import com.booklify.service.OrderService;
 import com.booklify.util.AuthUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -18,10 +20,12 @@ public class PaymentController {
     @Autowired
     private IPaymentService paymentService;
 
+    private final OrderService orderService;
 
     @Autowired
-    public PaymentController(IPaymentService paymentService) {
+    public PaymentController(IPaymentService paymentService, OrderService orderService) {
         this.paymentService = paymentService;
+        this.orderService = orderService;
     }
 
     @PostMapping("/create")
@@ -31,6 +35,14 @@ public class PaymentController {
         }
         // The user in the body must be the caller (admins may pay for anyone)
         if (!AuthUtil.canAccess(payment.getUser())) {
+            return ResponseEntity.status(403).build();
+        }
+        // ...and the order being paid must exist and belong to the caller
+        Order order = findOrder(payment.getOrder() == null ? null : payment.getOrder().getOrderId());
+        if (order == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(order.getRegularUser())) {
             return ResponseEntity.status(403).build();
         }
         Payment savedPayment = paymentService.save(payment);
@@ -142,5 +154,14 @@ public class PaymentController {
         }
 
         return ResponseEntity.ok().build();
+    }
+
+    // null when not found (the service throws instead)
+    private Order findOrder(Long orderId) {
+        try {
+            return orderId == null ? null : orderService.findById(orderId);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }
