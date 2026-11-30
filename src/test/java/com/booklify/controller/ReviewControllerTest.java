@@ -4,30 +4,35 @@ package com.booklify.controller;
 import com.booklify.domain.Book;
 import com.booklify.domain.Review;
 import com.booklify.domain.RegularUser;
+import com.booklify.domain.enums.BookCondition;
+import com.booklify.factory.BookFactory;
+import com.booklify.factory.RegularUserFactory;
 import com.booklify.factory.ReviewFactory;
+import com.booklify.repository.BookRepository;
+import com.booklify.repository.RegularUserRepository;
 import com.booklify.service.ReviewService;
+import com.booklify.util.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestMethodOrder;
-import org.junit.jupiter.api.MethodOrderer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.UUID;
 
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ReviewControllerTest {
 
     @Autowired
@@ -37,39 +42,60 @@ class ReviewControllerTest {
     private ReviewService reviewService;
 
     @Autowired
+    private RegularUserRepository regularUserRepository;
+
+    @Autowired
+    private BookRepository bookRepository;
+
+    @Autowired
+    private JwtUtil jwtUtil;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     private Review review;
     private RegularUser user;
     private Book book;
+    private String bearer;
 
     @BeforeEach
     void setUp() {
-//        user = new User.Builder()
-//                .setUserId(1L)
-//                .setUserName("testUser")
-//                .setUserEmail("test@example.com")
-//                .setUserPassword("password123")
-//                .setUserDateJoined(LocalDate.now())
-//                .build();
+        // /reviews/** requires a login, and a review needs a persisted user and book.
+        // Fresh user (unique email) and book per test, so no test relies on another's data.
+        String email = "reviewer_" + UUID.randomUUID() + "@example.com";
+        user = regularUserRepository.save(RegularUserFactory.createRegularUser(
+                "Review Tester", email, "password123",
+                LocalDateTime.now(), 4.0, "Test bio", LocalDateTime.now()));
+        bearer = "Bearer " + jwtUtil.generateToken(email);
 
-//        book = new Book.Builder()
-//                .setBookID(1L)
-//                .setTitle("Test Book")
-//                .setAuthor("Test Author")
-//                .setCondition("New")
-//                .setPrice(199.99)
-//                .setDescription("Unit test book")
-//                .setUploadDate(LocalDate.now())
-//                .build();
+        book = bookRepository.save(BookFactory.createBook(
+                "9780061122415", "Test Book", "Test Author", "Test Publisher",
+                BookCondition.EXCELLENT, 199.99, "Unit test book",
+                new byte[]{1, 2, 3}, user));
 
         review = ReviewFactory.createReview(5, "Amazing read!", LocalDate.now(), user, book);
         review = reviewService.save(review);
     }
 
     @Test
-    @Order(1)
     void create() throws Exception {
+        Review newReview = ReviewFactory.createReview(4, "Good book", LocalDate.now(), user, book);
+
+        // The controller answers 201 Created for a new review
+        mockMvc.perform(
+                        post("/reviews/create")
+                                .header(HttpHeaders.AUTHORIZATION, bearer)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(newReview))
+                )
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reviewId").isNumber())
+                .andExpect(jsonPath("$.reviewRating").value(4))
+                .andExpect(jsonPath("$.reviewComment").value("Good book"));
+    }
+
+    @Test
+    void create_withoutToken_returns401() throws Exception {
         Review newReview = ReviewFactory.createReview(4, "Good book", LocalDate.now(), user, book);
 
         mockMvc.perform(
@@ -77,22 +103,19 @@ class ReviewControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(newReview))
                 )
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reviewRating").value(4))
-                .andExpect(jsonPath("$.reviewComment").value("Good book"));
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @Order(2)
     void read() throws Exception {
-        mockMvc.perform(get("/reviews/read/{id}", review.getReviewId()))
+        mockMvc.perform(get("/reviews/read/{id}", review.getReviewId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reviewRating").value(5))
                 .andExpect(jsonPath("$.reviewComment").value("Amazing read!"));
     }
 
     @Test
-    @Order(3)
     void update() throws Exception {
         Review updated = new Review.Builder()
                 .copy(review)
@@ -100,28 +123,33 @@ class ReviewControllerTest {
                 .setReviewComment("Average experience")
                 .build();
 
+        // The endpoint is PUT /reviews/update/{reviewId}
         mockMvc.perform(
-                        put("/reviews/update")
+                        put("/reviews/update/{id}", review.getReviewId())
+                                .header(HttpHeaders.AUTHORIZATION, bearer)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(updated))
                 )
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewId").value(review.getReviewId().intValue()))
                 .andExpect(jsonPath("$.reviewRating").value(3))
                 .andExpect(jsonPath("$.reviewComment").value("Average experience"));
     }
 
     @Test
-    @Order(4)
     void testDelete() throws Exception {
-        mockMvc.perform(delete("/reviews/delete/{id}", review.getReviewId()))
-                .andExpect(status().isNoContent()); // ✅ updated to match ResponseEntity.noContent()
+        mockMvc.perform(delete("/reviews/delete/{id}", review.getReviewId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isNoContent());
+
+        assertThrows(RuntimeException.class, () -> reviewService.findById(review.getReviewId()));
     }
 
     @Test
-    @Order(5)
     void getAll() throws Exception {
-        mockMvc.perform(get("/reviews/getAll"))
+        mockMvc.perform(get("/reviews/getAll")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", not(empty())));
+                .andExpect(jsonPath("$[*].reviewId", hasItem(review.getReviewId().intValue())));
     }
 }
