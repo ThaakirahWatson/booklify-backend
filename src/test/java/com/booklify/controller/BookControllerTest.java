@@ -281,6 +281,7 @@ class BookControllerTest {
         body.add("imageFile", new ClassPathResource("test-image.jpg"));
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.setBearerAuth(getJwtToken()); // book create needs a login
         HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
         restTemplate.postForEntity(createUrl, requestEntity, Book.class);
 
@@ -308,6 +309,7 @@ class BookControllerTest {
         body.add("imageFile", new ClassPathResource("test-image.jpg"));
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.setBearerAuth(getJwtToken()); // book create needs a login
         HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
         restTemplate.postForEntity(createUrl, requestEntity, Book.class);
 
@@ -335,6 +337,7 @@ class BookControllerTest {
         body.add("imageFile", new ClassPathResource("test-image.jpg"));
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.setBearerAuth(getJwtToken()); // book create needs a login
         HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
         restTemplate.postForEntity(createUrl, requestEntity, Book.class);
 

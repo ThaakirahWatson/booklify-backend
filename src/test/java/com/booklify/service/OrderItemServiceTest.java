@@ -43,16 +43,6 @@ class OrderItemServiceTest {
     @BeforeEach
     void setUp() {
 
-        // Create and save a book for the order item
-        book = new Book.Builder()
-                .setTitle("Test Book")
-                .setAuthor("Test Author")
-                .setPrice(19.99)
-                .setCondition(BookCondition.EXCELLENT)
-                .setUploadedDate(LocalDateTime.now())
-                .build();
-        book = bookRepository.save(book);
-
         // Use a random email to avoid unique constraint violation
         regularUser = new RegularUser.RegularUserBuilder()
                 .setFullName("Test User")
@@ -62,6 +52,17 @@ class OrderItemServiceTest {
                 .build();
         regularUser = regularUserRepository.save(regularUser);
         assertNotNull(regularUser.getId(), "Regular User ID should not be null after saving");
+
+        // Create and save a book for the order item
+        book = new Book.Builder()
+                .setTitle("Test Book")
+                .setAuthor("Test Author")
+                .setPrice(19.99)
+                .setCondition(BookCondition.EXCELLENT)
+                .setUploadedDate(LocalDateTime.now())
+                .setUser(regularUser) // Book.user is required
+                .build();
+        book = bookRepository.save(book);
 
         order = orderRepository.save(new Order.OrderBuilder()
                 .setRegularUser(regularUser)
