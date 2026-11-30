@@ -8,6 +8,7 @@ import com.booklify.util.AuthUtil;
 import com.booklify.util.JwtUtil;
 import com.booklify.util.RegularUserMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,17 +27,28 @@ public class RegularUserController {
     public ResponseEntity<RegularUserDto> createRegularUser(@RequestBody RegularUserDto dto) {
         // Add validation
         if (dto.getPassword() == null || dto.getPassword().trim().isEmpty()) {
-            throw new IllegalArgumentException("Password is required");
+            return ResponseEntity.badRequest().build();
         }
 
-        RegularUser savedUser = regularUserService.save(RegularUserMapper.toEntity(dto));
+        RegularUser savedUser;
+        try {
+            savedUser = regularUserService.save(RegularUserMapper.toEntity(dto));
+        } catch (IllegalArgumentException | DataIntegrityViolationException e) {
+            // Service rejects an existing user email; the DB unique key catches an admin's email
+            return ResponseEntity.status(409).build();
+        }
         return ResponseEntity.ok(RegularUserMapper.toDto(savedUser));
     }
 
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest loginRequest) {
-        RegularUser user = regularUserService.login(loginRequest.getEmail(), loginRequest.getPassword());
+        RegularUser user;
+        try {
+            user = regularUserService.login(loginRequest.getEmail(), loginRequest.getPassword());
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(401).build(); // unknown email or wrong password
+        }
         String token = jwtUtil.generateToken(user.getEmail());
 
         RegularUserDto dto = new RegularUserDto(

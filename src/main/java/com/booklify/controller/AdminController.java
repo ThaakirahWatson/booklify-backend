@@ -10,6 +10,7 @@ import com.booklify.service.AdminService;
 import com.booklify.util.JwtUtil;
 import com.booklify.util.RegularUserMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,14 +34,28 @@ public class AdminController {
 
     @PostMapping("/create")
     public ResponseEntity<AdminDto> createAdmin(@RequestBody AdminDto adminDto) {
+        if (adminDto.getPassword() == null || adminDto.getPassword().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
         Admin admin = AdminDto.toEntity(adminDto);
-        Admin saved = adminService.save(admin);
+        Admin saved;
+        try {
+            saved = adminService.save(admin);
+        } catch (DataIntegrityViolationException e) {
+            // email is unique across admins and regular users
+            return ResponseEntity.status(409).build();
+        }
         return ResponseEntity.ok(AdminDto.fromEntity(saved));
     }
 
     @PostMapping("/login")
     public ResponseEntity<String> login(@RequestBody RegularUserController.LoginRequest request) {
-        Admin admin = adminService.login(request.getEmail(), request.getPassword());
+        Admin admin;
+        try {
+            admin = adminService.login(request.getEmail(), request.getPassword());
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(401).build(); // unknown email or wrong password
+        }
         String token = jwtUtil.generateToken(admin.getEmail());
         return ResponseEntity.ok(token);
     }
