@@ -10,6 +10,7 @@ import com.booklify.factory.RegularUserFactory;
 import com.booklify.factory.ReviewFactory;
 import com.booklify.repository.BookRepository;
 import com.booklify.repository.RegularUserRepository;
+import com.booklify.repository.ReviewRepository;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +34,9 @@ public class ReviewServiceTest {
     @Autowired
     private BookRepository bookRepository;
 
+    @Autowired
+    private ReviewRepository reviewRepository;
+
     private Review review;
     private RegularUser user;
     private Book book;
@@ -51,6 +55,15 @@ public class ReviewServiceTest {
                 new byte[]{1, 2, 3}, user));
 
         review = ReviewFactory.createReview(5, "Great book!", LocalDate.now(), user, book);
+    }
+
+    @AfterEach
+    void tearDown() {
+        // Remove everything this test created (reviews reference the book and user by FK),
+        // so leftovers cannot break other tests, e.g. BookServiceTest.deleteAll
+        reviewRepository.deleteAll(reviewRepository.findByUserId(user.getId()));
+        bookRepository.delete(book);
+        regularUserRepository.delete(user);
     }
 
     @Test
