@@ -1,8 +1,10 @@
 // Thaakirah Watson, 230037550
 package com.booklify.controller;
 
+import com.booklify.domain.RegularUser;
 import com.booklify.domain.Review;
 import com.booklify.service.ReviewService;
+import com.booklify.util.AuthUtil;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,6 +25,16 @@ public class ReviewController {
         if (review == null) {
             return ResponseEntity.badRequest().build();
         }
+        // Users always review as themselves; only an admin may set the author from the body
+        if (!AuthUtil.isAdmin()) {
+            if (!(AuthUtil.currentUser() instanceof RegularUser caller)) {
+                return ResponseEntity.status(403).build();
+            }
+            review = new Review.Builder().copy(review).setUser(caller).build();
+        }
+        if (review.getUser() == null) {
+            return ResponseEntity.badRequest().build();
+        }
         Review createdReview = reviewService.save(review);
         return ResponseEntity.status(201).body(createdReview);
     }
@@ -41,6 +53,15 @@ public class ReviewController {
         if (review == null || review.getReviewId() == null) {
             return ResponseEntity.badRequest().build();
         }
+        Review existing = findReview(review.getReviewId());
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(existing.getUser())) {
+            return ResponseEntity.status(403).build();
+        }
+        // The author never changes on update; a user in the body is ignored
+        review = new Review.Builder().copy(review).setUser((RegularUser) existing.getUser()).build();
 
         Review updatedReview = reviewService.update(review);
         if (updatedReview != null) {
@@ -52,6 +73,13 @@ public class ReviewController {
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Review existing = findReview(id);
+        if (existing == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!AuthUtil.canAccess(existing.getUser())) {
+            return ResponseEntity.status(403).build();
+        }
         boolean deleted = reviewService.deleteById(id);
         if (deleted) {
             return ResponseEntity.noContent().build();
@@ -84,5 +112,14 @@ public class ReviewController {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.ok(reviews);
+    }
+
+    // null when the review does not exist (the service throws instead)
+    private Review findReview(Long id) {
+        try {
+            return reviewService.findById(id);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }
