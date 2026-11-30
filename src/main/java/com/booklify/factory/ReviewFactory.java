@@ -34,6 +34,7 @@ public class ReviewFactory {
         return new Review.Builder()
                 .setReviewRating(rating)
                 .setReviewComment(comment)
+                .setReviewDate(LocalDate.now()) // a new review is dated the day it is written
                 .build();
     }
 }
