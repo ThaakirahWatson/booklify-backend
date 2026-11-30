@@ -2,8 +2,11 @@ package com.booklify.service;
 
 import com.booklify.domain.Book;
 import com.booklify.repository.BookRepository;
+import com.booklify.repository.OrderItemRepository;
+import com.booklify.repository.ReviewRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,6 +15,15 @@ import java.util.Optional;
 public class BookService implements IBookService {
     @Autowired
     private BookRepository bookRepo;
+
+    @Autowired
+    private ReviewRepository reviewRepository;
+
+    @Autowired
+    private OrderItemRepository orderItemRepository;
+
+    // Thrown when a book is still referenced by orders; controllers answer 409 with this message
+    public static final String BOOK_IN_ORDERS = "This book is part of existing orders and cannot be deleted";
 
     @Override
     public Book save(Book entity) {
@@ -29,11 +41,17 @@ public class BookService implements IBookService {
         return bookRepo.save(entity);
     }
 
+    // Reviews of the book go with it; a book in any order is kept so order history stays intact
     @Override
+    @Transactional
     public boolean deleteById(Long aLong) {
         if (!bookRepo.existsById(aLong)) {
             return false;
         }
+        if (!orderItemRepository.findByBook_BookID(aLong).isEmpty()) {
+            throw new IllegalStateException(BOOK_IN_ORDERS);
+        }
+        reviewRepository.deleteAll(reviewRepository.findByBook_BookID(aLong));
         bookRepo.deleteById(aLong);
         return true;
     }
@@ -44,7 +62,12 @@ public class BookService implements IBookService {
     }
 
     @Override
+    @Transactional
     public void deleteAll() {
+        if (orderItemRepository.count() > 0) {
+            throw new IllegalStateException(BOOK_IN_ORDERS);
+        }
+        reviewRepository.deleteAll();
         bookRepo.deleteAll();
     }
 

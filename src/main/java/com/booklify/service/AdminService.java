@@ -30,6 +30,9 @@ public class AdminService implements IAdminService {
     private BookRepository bookRepository;
 
     @Autowired
+    private BookService bookService;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -164,7 +167,8 @@ public class AdminService implements IAdminService {
     
     @Override
     public void deleteBookListingById(Long bookId) {
-        bookRepository.deleteById(bookId);
+        // Same rules as BookService: reviews go with the book, ordered books are kept (throws)
+        bookService.deleteById(bookId);
     }
 
     @Override
